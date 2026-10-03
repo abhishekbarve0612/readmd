@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Readmd</title>
+<meta name="theme-color" content="#faf8f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Readmd">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Library -->
+<main id="library" hidden>
+  <header class="lib-head">
+    <h1>Library</h1>
+    <button id="add-btn" class="pill" type="button">Add</button>
+  </header>
+  <ul id="doc-list" class="doc-list"></ul>
+  <div id="empty" class="empty" hidden>
+    <p>Nothing here yet.</p>
+    <button id="add-btn-empty" class="pill pill-solid" type="button">Add a markdown file</button>
+  </div>
+  <input id="file-input" type="file" accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain" multiple hidden>
+</main>
+
+<!-- Reader -->
+<div id="reader" hidden>
+  <div id="progress" aria-hidden="true"></div>
+  <header id="bar" class="bar">
+    <button id="back-btn" class="icon-btn" type="button" aria-label="Back to library">&#8592;</button>
+    <span id="bar-title" class="bar-title"></span>
+    <button id="bm-btn" class="icon-btn" type="button" aria-label="Bookmark this spot">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="aa-btn" class="icon-btn aa" type="button" aria-label="Reading settings">Aa</button>
+  </header>
+  <div id="toast" class="toast" hidden></div>
+  <article id="content" class="prose"></article>
+  <footer class="end-mark" aria-hidden="true">&#8226;</footer>
+</div>
+
+<!-- Settings sheet -->
+<div id="sheet-backdrop" hidden></div>
+<section id="sheet" class="sheet" hidden aria-label="Reading settings">
+  <div class="row">
+    <button id="size-down" class="seg" type="button" aria-label="Smaller text"><span style="font-size:.8em">A</span></button>
+    <span id="size-val" class="size-val"></span>
+    <button id="size-up" class="seg" type="button" aria-label="Larger text"><span style="font-size:1.25em">A</span></button>
+  </div>
+  <div class="row" id="theme-row">
+    <button class="seg" data-theme-pick="auto" type="button">Auto</button>
+    <button class="seg" data-theme-pick="light" type="button">Light</button>
+    <button class="seg" data-theme-pick="sepia" type="button">Sepia</button>
+    <button class="seg" data-theme-pick="dark" type="button">Dark</button>
+  </div>
+  <div class="row" id="font-row">
+    <button class="seg" data-font-pick="serif" type="button" style="font-family:var(--serif)">Serif</button>
+    <button class="seg" data-font-pick="sans" type="button" style="font-family:var(--sans)">Sans</button>
+  </div>
+  <div class="row" id="bm-actions" hidden>
+    <button id="bm-go" class="seg" type="button">Go to bookmark</button>
+    <button id="bm-clear" class="seg" type="button">Clear bookmark</button>
+  </div>
+  <div class="row" id="doc-actions">
+    <button id="rename-btn" class="seg" type="button">Rename</button>
+    <button id="delete-btn" class="seg danger" type="button">Delete</button>
+  </div>
+</section>
+
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
