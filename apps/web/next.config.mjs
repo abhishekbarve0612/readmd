@@ -5,6 +5,12 @@ const root = path.resolve(
   "../..",
 );
 export default {
+  env: {
+    NEXT_PUBLIC_READMD_MODE:
+      process.env.VERCEL === "1"
+        ? "reader"
+        : process.env.NEXT_PUBLIC_READMD_MODE || "local",
+  },
   turbopack: { root },
   allowedDevOrigins: ["127.0.0.1", "192.168.*.*", "10.*.*.*", "172.16.*.*"],
   poweredByHeader: false,

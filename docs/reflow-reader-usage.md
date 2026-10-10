@@ -23,7 +23,7 @@ npm run build
 npm start
 ```
 
-The build also prepares a copy of the original reader and an original sample book. It requires the converter environment created above.
+The build also prepares a copy of the original reader and a bundled original sample book. Frontend builds do not require Python; the converter environment is needed only for local conversion and the combined local launcher.
 
 ## Read on a phone
 
@@ -96,3 +96,17 @@ Removing a signed-in book removes it from the synchronized library on all device
 Supabase sync does not host the frontend. The phone still needs the existing LAN URL while the computer is running, or a separately hosted frontend. Reliable phone service-worker offline reload requires HTTPS. Cloud reading does not require the Python converter, which remains local and unavailable on a frontend-only host. Do not expose the current unauthenticated converter proxy to the public internet.
 
 Setup does not require a service-role key or database password. The application uses user sessions, owner policies, and revision-checked database functions. See [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) and [private storage](https://supabase.com/docs/guides/storage/buckets/fundamentals).
+
+## Vercel frontend deployment
+
+In the Vercel project's Build and Deployment settings, set **Root Directory** to `apps/web`, enable **Include source files outside of the Root Directory in the Build Step**, and use the **Next.js** framework preset. Keep the output directory at the Next.js default. The app's `vercel.json` specifies `npm ci` and `npm run build`. Remove any conflicting project-level install/build/output overrides.
+
+Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to the deployment's environment variables, then redeploy. Your ignored `.env.local` is intentionally absent from Git and Vercel.
+
+Vercel automatically enables reader-only mode. Sign in to read synchronized books, adjust reading settings, and save progress/bookmarks. Adding/importing/removing books, local-library copying, chapter edits, converter requests, and the legacy editor are unavailable there. Previously queued book-content changes are not published from reader-only mode. Exporting a downloaded book remains available. Python PDF/EPUB conversion and book management stay on your computer: add or edit there, wait for sync, and read the updated book on the hosted frontend. There is no Python deployment to maintain.
+
+To enable the same reader-only mode on another host, set `NEXT_PUBLIC_READMD_MODE=reader` before building. Local development defaults to the full editor. Reader-only mode is an application capability setting; it does not create a separate Supabase read-only role. The same private account can edit books through the local app.
+
+The shipped sample bundle is generated from `docs/sample-book.md`. If the sample text changes, regenerate it locally with `services/converter/.venv/bin/python -m readmd_converter convert docs/sample-book.md --output /tmp/readmd-sample`, copy the resulting `.readmd.zip` to `docs/sample-book.readmd.zip`, and commit both files. Normal builds only copy this small distributable asset.
+
+See [Vercel monorepo configuration](https://vercel.com/docs/monorepos/monorepo-faq) for the root-directory source option.

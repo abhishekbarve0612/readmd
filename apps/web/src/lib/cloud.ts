@@ -3,6 +3,7 @@ import { openRepository, type BookRepository } from "./repository";
 import { syncOnce } from "./sync-engine";
 import { cloudError, supabaseProvider } from "./supabase-sync";
 import { getSyncMeta } from "./sync-store";
+import { readerOnly, requireLocalEditor } from "./app-mode";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const key =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
@@ -104,7 +105,9 @@ export function syncNow(): Promise<void> {
       mode: "idle",
       message: "",
       notice: notices.join(" ") || status.notice,
-      pending: entries.filter((e) => e.bookToken || e.stateToken).length,
+      pending: entries.filter(
+        (e) => (!readerOnly() && e.bookToken) || e.stateToken,
+      ).length,
     });
     window.dispatchEvent(new Event("readmd:cloud-change"));
   })()
@@ -152,6 +155,7 @@ export function startSync() {
   };
 }
 export async function copyLocalBooks(target?: BookRepository) {
+  requireLocalEditor();
   const destination = target || (await openAppRepository());
   if (!destination.syncEnabled)
     throw new Error("Sign in before copying books to your synced library.");
@@ -193,7 +197,7 @@ export async function signIn(email: string, password: string, copy: boolean) {
   publish({ mode: "idle", email: data.user.email || email, message: "" });
   // Pull the existing account library first so adopting a local cache cannot replace its revisions.
   await syncNow();
-  if (copy) {
+  if (copy && !readerOnly()) {
     await copyLocalBooks();
     await syncNow();
   }

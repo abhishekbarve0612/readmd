@@ -1,6 +1,7 @@
 import type { Book, Manifest, ReadingState } from "./book-schema";
 import { validateBook } from "./book-schema";
 import type { BookRepository } from "./repository";
+import { readerOnly } from "./app-mode";
 import {
   acknowledge,
   applyRemoteBook,
@@ -93,6 +94,7 @@ async function synchronize(
   }
   const entries: SyncMeta[] = await repo.db.getAll("sync");
   for (const entry of entries) {
+    if (readerOnly()) break;
     const meta = await getSyncMeta(repo.db, entry.id);
     if (!meta.bookToken) continue;
     const remote = remoteBooks.get(entry.id);
@@ -154,6 +156,7 @@ async function synchronize(
     ...((await repo.db.getAllKeys("sync")) as string[]),
   ]);
   for (const id of ids) {
+    if (readerOnly() && !remoteBooks.has(id)) continue;
     const book = await repo.getBook(id);
     if (!book || remoteBooks.get(id)?.deleted_at) continue;
     const meta = await getSyncMeta(repo.db, id),

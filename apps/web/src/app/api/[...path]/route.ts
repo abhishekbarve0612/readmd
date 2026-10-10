@@ -1,9 +1,15 @@
 import type { NextRequest } from "next/server";
+import { readerOnly } from "../../../lib/app-mode";
 export const dynamic = "force-dynamic";
 async function proxy(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ) {
+  if (readerOnly())
+    return Response.json(
+      { detail: "Book conversion is available in the local app." },
+      { status: 404 },
+    );
   const { path } = await context.params;
   if (
     !["health", "books", "conversions"].includes(path[0]) ||

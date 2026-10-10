@@ -24,6 +24,7 @@ import { Dialog } from "./dialog";
 import { SyncControls } from "./sync-controls";
 import { openAppRepository, syncNow } from "../lib/cloud";
 import { remapState } from "../lib/sync-store";
+import { readerOnly } from "../lib/app-mode";
 type Prefs = {
   size: number;
   font: string;
@@ -79,6 +80,10 @@ export function Reader() {
           b = await repo.current.getBook(id);
         }
         if (!b) {
+          if (readerOnly())
+            throw new Error(
+              "This book is not downloaded. Sign in and sync your library, then open it again.",
+            );
           b = await fetchBook(id);
           await repo.current.putBook(b);
         }
@@ -184,6 +189,7 @@ export function Reader() {
     };
   }, []);
   useEffect(() => {
+    if (readerOnly()) return;
     let stopped = false;
     fetch(`/api/books/${id}/manifest`)
       .then((r) => {
@@ -438,14 +444,16 @@ export function Reader() {
             {Math.max(1, Math.round(book.manifest.words / 230))} minutes of
             reading
           </span>
-          <button
-            onClick={() => {
-              setRenamed(chapter.title);
-              setPanel("edit");
-            }}
-          >
-            Edit chapter structure
-          </button>
+          {!readerOnly() ? (
+            <button
+              onClick={() => {
+                setRenamed(chapter.title);
+                setPanel("edit");
+              }}
+            >
+              Edit chapter structure
+            </button>
+          ) : null}
           <button disabled={exporting} onClick={exportCurrent}>
             Export book
           </button>
@@ -603,15 +611,17 @@ export function Reader() {
               Open original ↗
             </a>
           ) : null}
-          <button
-            className="button full"
-            onClick={() => {
-              setRenamed(chapter.title);
-              setPanel("edit");
-            }}
-          >
-            Edit chapter structure
-          </button>
+          {!readerOnly() ? (
+            <button
+              className="button full"
+              onClick={() => {
+                setRenamed(chapter.title);
+                setPanel("edit");
+              }}
+            >
+              Edit chapter structure
+            </button>
+          ) : null}
         </Dialog>
       ) : null}
       {panel === "settings" ? (
@@ -715,7 +725,7 @@ export function Reader() {
           ) : null}
         </Dialog>
       ) : null}
-      {panel === "edit" ? (
+      {panel === "edit" && !readerOnly() ? (
         <Dialog title="Edit chapter structure" onClose={() => setPanel(null)}>
           <p className="muted">
             Changes stay in this browser and are included when you export.

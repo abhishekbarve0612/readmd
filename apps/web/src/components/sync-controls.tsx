@@ -13,6 +13,7 @@ import {
   syncSnapshot,
 } from "../lib/cloud";
 import { Dialog } from "./dialog";
+import { readerOnly } from "../lib/app-mode";
 export function SyncControls() {
   const state = useSyncExternalStore(
     subscribeSync,
@@ -22,7 +23,7 @@ export function SyncControls() {
   const [open, setOpen] = useState(false),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
-    [copy, setCopy] = useState(true),
+    [copy, setCopy] = useState(!readerOnly()),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
@@ -114,20 +115,24 @@ export function SyncControls() {
                 >
                   Sync now
                 </button>
-                <button
-                  className="button"
-                  disabled={busy}
-                  onClick={() =>
-                    action(async () => {
-                      const count = await copyLocalBooks();
-                      await syncNow();
-                      if (count)
-                        window.dispatchEvent(new Event("readmd:cloud-change"));
-                    })
-                  }
-                >
-                  Copy local books
-                </button>
+                {!readerOnly() ? (
+                  <button
+                    className="button"
+                    disabled={busy}
+                    onClick={() =>
+                      action(async () => {
+                        const count = await copyLocalBooks();
+                        await syncNow();
+                        if (count)
+                          window.dispatchEvent(
+                            new Event("readmd:cloud-change"),
+                          );
+                      })
+                    }
+                  >
+                    Copy local books
+                  </button>
+                ) : null}
               </div>
               <p className="muted">
                 Signing out keeps this account’s downloads and pending changes
@@ -189,18 +194,21 @@ export function SyncControls() {
                   disabled={busy}
                 />
               </label>
-              <label className="sync-checkbox">
-                <input
-                  type="checkbox"
-                  checked={copy}
-                  onChange={(e) => setCopy(e.target.checked)}
-                  disabled={busy}
-                />
-                Copy this browser’s local books to my private synced library
-              </label>
+              {!readerOnly() ? (
+                <label className="sync-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={copy}
+                    onChange={(e) => setCopy(e.target.checked)}
+                    disabled={busy}
+                  />
+                  Copy this browser’s local books to my private synced library
+                </label>
+              ) : null}
               <p className="muted">
-                Original PDF and EPUB files stay on your computer. Use the
-                account set up for your private library.
+                {readerOnly()
+                  ? "Use the same account as the local app to read your saved books. Progress and bookmarks sync between devices."
+                  : "Original PDF and EPUB files stay on your computer. Use the account set up for your private library."}
               </p>
               <button
                 type="submit"

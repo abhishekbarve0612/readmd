@@ -1,4 +1,5 @@
 import { openDB } from "idb";
+import { requireLocalEditor } from "./app-mode";
 import {
   type Book,
   type Manifest,
@@ -87,6 +88,7 @@ export async function openRepository(
     list: () => db.getAll("manifests") as Promise<Manifest[]>,
     getBook,
     putBook: async (book: Book) => {
+      requireLocalEditor();
       validateBook(book.manifest, book.chapters);
       await mutate(async (tx) => {
         await writeBook(tx, book);
@@ -101,6 +103,7 @@ export async function openRepository(
       mutate((tx) => trackState(tx, id, state, only)),
     hasRevision: async (id: string) => Boolean(await db.get("revisions", id)),
     saveRevision: async (book: Book, state: ReadingState, expected?: Book) => {
+      requireLocalEditor();
       validateBook(book.manifest, book.chapters);
       await mutate(async (tx) => {
         if (expected) {
@@ -129,11 +132,13 @@ export async function openRepository(
         if (options.sync) await recordChange(tx, book.manifest.id, "book");
       });
     },
-    remove: (id: string) =>
-      mutate(async (tx) => {
+    remove: async (id: string) => {
+      requireLocalEditor();
+      await mutate(async (tx) => {
         await eraseBook(tx, id);
         if (options.sync) await recordChange(tx, id, "delete");
-      }),
+      });
+    },
   };
 }
 function checkArchive(bytes: ArrayBuffer) {

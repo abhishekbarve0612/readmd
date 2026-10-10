@@ -73,3 +73,5 @@ Canonical owners: shared `Dialog`, `.button`, `.icon-button`, `.message`, `.cont
 ## Optional sync
 
 SyncControls reuses the shared native Dialog, buttons, fields, errors, and muted utility text in library and reader. Sign-in explicitly adopts local books; account status and recovery stay in this compact dialog. Content conflicts retain named copies and show a persistent notice. Cloud content updates preserve the active paragraph anchor. Account sign-out/switching returns to the selected account or local library through a page reload.
+
+Hosted reader mode: Vercel displays the existing reading interface without import, conversion, removal, migration, or chapter-edit controls. The empty library explains sign-in and local book preparation. Reading settings, bookmark/progress saves, export, and private account controls retain the same design. Local mode retains full book management.

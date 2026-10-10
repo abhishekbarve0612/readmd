@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { Book, ReadingState } from "./book-schema";
 import { example } from "./test-fixtures";
 import { openRepository } from "./repository";
@@ -57,6 +57,36 @@ class Cloud implements SyncProvider {
     return saved;
   }
 }
+it("reader mode syncs progress without publishing previously queued content", async () => {
+  const device = await repo(),
+    cloud = new Cloud();
+  try {
+    await device.putBook(example());
+    await syncOnce(device, cloud);
+    await device.putBook({
+      ...example(),
+      manifest: { ...example().manifest, title: "Queued edit" },
+    });
+    await device.putBook({
+      ...example(),
+      manifest: { ...example().manifest, id: "local-only" },
+    });
+    vi.stubEnv("NEXT_PUBLIC_READMD_MODE", "reader");
+    await device.saveState("book1", {
+      position: { chapterId: "ch1", blockId: "p2", offset: 1 },
+      bookmark: null,
+      updated: 1,
+    });
+    await syncOnce(device, cloud);
+    expect(cloud.uploads).toBe(1);
+    expect(cloud.books.get("book1")?.manifest.title).toBe("Letters");
+    expect(cloud.books.has("local-only")).toBe(false);
+    expect(cloud.states.get("book1")?.state.position?.blockId).toBe("p2");
+  } finally {
+    vi.unstubAllEnvs();
+    device.db.close();
+  }
+});
 it("transfers a book and progress between devices without uploading on scroll", async () => {
   const a = await repo(),
     b = await repo(),
@@ -153,13 +183,48 @@ it("propagates tombstones instead of recreating deleted books from offline cache
   expect(cloud.books.get("book1")?.deleted_at).toBeTruthy();
 });
 it("acknowledges sent bookmark changes independently of a scroll during upload", async () => {
-  const a=await repo(),b=await repo(),cloud=new Cloud();await a.putBook(example());await syncOnce(a,cloud);await syncOnce(b,cloud);
-  await a.saveState("book1",{position:null,bookmark:{chapterId:"ch1",blockId:"p1",offset:0},updated:1});
-  const save=cloud.saveState.bind(cloud);let first=true;
-  cloud.saveState=async(id,state,revision)=>{const result=await save(id,state,revision);if(first){first=false;await a.saveState("book1",{position:{chapterId:"ch1",blockId:"p2",offset:2},bookmark:{chapterId:"ch1",blockId:"p1",offset:0},updated:2},["position"]);}return result;};
-  await syncOnce(a,cloud);await syncOnce(b,cloud);
-  await b.saveState("book1",{position:null,bookmark:{chapterId:"ch1",blockId:"p2",offset:0},updated:3},["bookmark"]);await syncOnce(b,cloud);
-  await syncOnce(a,cloud);
+  const a = await repo(),
+    b = await repo(),
+    cloud = new Cloud();
+  await a.putBook(example());
+  await syncOnce(a, cloud);
+  await syncOnce(b, cloud);
+  await a.saveState("book1", {
+    position: null,
+    bookmark: { chapterId: "ch1", blockId: "p1", offset: 0 },
+    updated: 1,
+  });
+  const save = cloud.saveState.bind(cloud);
+  let first = true;
+  cloud.saveState = async (id, state, revision) => {
+    const result = await save(id, state, revision);
+    if (first) {
+      first = false;
+      await a.saveState(
+        "book1",
+        {
+          position: { chapterId: "ch1", blockId: "p2", offset: 2 },
+          bookmark: { chapterId: "ch1", blockId: "p1", offset: 0 },
+          updated: 2,
+        },
+        ["position"],
+      );
+    }
+    return result;
+  };
+  await syncOnce(a, cloud);
+  await syncOnce(b, cloud);
+  await b.saveState(
+    "book1",
+    {
+      position: null,
+      bookmark: { chapterId: "ch1", blockId: "p2", offset: 0 },
+      updated: 3,
+    },
+    ["bookmark"],
+  );
+  await syncOnce(b, cloud);
+  await syncOnce(a, cloud);
   expect(cloud.states.get("book1")?.state.bookmark?.blockId).toBe("p2");
   expect(cloud.states.get("book1")?.state.position?.offset).toBe(2);
 });

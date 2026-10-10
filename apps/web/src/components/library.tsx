@@ -8,7 +8,9 @@ import { Dialog } from "./dialog";
 import { SyncControls } from "./sync-controls";
 import { openAppRepository } from "../lib/cloud";
 import { conversionStatus, restoredConversion } from "../lib/conversion-status";
+import { readerOnly } from "../lib/app-mode";
 export function Library() {
+  const readOnly = readerOnly();
   const input = useRef<HTMLInputElement>(null),
     repo = useRef<BookRepository | null>(null);
   const [books, setBooks] = useState<Manifest[]>([]),
@@ -26,6 +28,10 @@ export function Library() {
   const alive = useRef(true);
   async function refresh() {
     const local = await repo.current!.list();
+    if (readOnly) {
+      if (alive.current) setBooks(local.reverse());
+      return;
+    }
     let remote: Manifest[] = [];
     try {
       remote = await request<Manifest[]>("books");
@@ -55,6 +61,7 @@ export function Library() {
       try {
         repo.current = await openAppRepository();
         await refresh();
+        if (readOnly) return;
         try {
           const jobs = await request<Job[]>("conversions");
           if (alive.current) {
@@ -227,7 +234,11 @@ export function Library() {
     setError("");
     try {
       if (!(await repo.current!.getBook(m.id)))
-        await repo.current!.putBook(await fetchBook(m.id));
+        if (readOnly)
+          throw new Error(
+            "This book has not downloaded yet. Sync your library and try again.",
+          );
+        else await repo.current!.putBook(await fetchBook(m.id));
       window.location.assign(
         `/reader?book=${m.id}${chapter ? `&chapter=${chapter}` : ""}`,
       );
@@ -270,7 +281,7 @@ export function Library() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        if (!busy && !active && e.dataTransfer.files[0])
+        if (!readOnly && !busy && !active && e.dataTransfer.files[0])
           add(e.dataTransfer.files[0]);
       }}
     >
@@ -280,9 +291,11 @@ export function Library() {
         </Link>
         <span className="connection">
           <i className={connected ? "online" : ""} />
-          {connected
-            ? "Local converter connected"
-            : "Downloaded books available"}
+          {readOnly
+            ? "Your synced reading room"
+            : connected
+              ? "Local converter connected"
+              : "Downloaded books available"}
         </span>
       </header>
       <header className="library-heading">
@@ -291,42 +304,48 @@ export function Library() {
           <h1>Library</h1>
           <p className="muted">Good words. A little more room to read them.</p>
         </div>
-        <button
-          className="button primary"
-          disabled={loading || busy || Boolean(active)}
-          onClick={() => input.current?.click()}
-        >
-          <span aria-hidden="true">＋</span> Add a book
-        </button>
+        {!readOnly ? (
+          <button
+            className="button primary"
+            disabled={loading || busy || Boolean(active)}
+            onClick={() => input.current?.click()}
+          >
+            <span aria-hidden="true">＋</span> Add a book
+          </button>
+        ) : null}
       </header>
-      <input
-        ref={input}
-        type="file"
-        accept=".pdf,.epub,.md,.markdown,.txt,.readmd.zip,.json"
-        hidden
-        onChange={(e) => {
-          if (e.target.files?.[0]) add(e.target.files[0]);
-        }}
-      />
+      {!readOnly ? (
+        <input
+          ref={input}
+          type="file"
+          accept=".pdf,.epub,.md,.markdown,.txt,.readmd.zip,.json"
+          hidden
+          onChange={(e) => {
+            if (e.target.files?.[0]) add(e.target.files[0]);
+          }}
+        />
+      ) : null}
       <SyncControls />
       <div className="library-tools">
         <span>
           {books.length} {books.length === 1 ? "book" : "books"}
         </span>
-        <label>
-          Conversion{" "}
-          <select
-            aria-label="Conversion method"
-            value={profile}
-            onChange={(e) => setProfile(e.target.value)}
-            disabled={Boolean(active)}
-          >
-            <option value="fast">Standard</option>
-            {layoutAvailable ? (
-              <option value="layout">Detailed layout (experimental)</option>
-            ) : null}
-          </select>
-        </label>
+        {!readOnly ? (
+          <label>
+            Conversion{" "}
+            <select
+              aria-label="Conversion method"
+              value={profile}
+              onChange={(e) => setProfile(e.target.value)}
+              disabled={Boolean(active)}
+            >
+              <option value="fast">Standard</option>
+              {layoutAvailable ? (
+                <option value="layout">Detailed layout (experimental)</option>
+              ) : null}
+            </select>
+          </label>
+        ) : null}
       </div>
       {error ? (
         <div className="message error" role="alert">
@@ -492,13 +511,15 @@ export function Library() {
                   ↗
                 </span>
               </button>
-              <button
-                className="icon-button delete-row"
-                aria-label={`Remove ${book.title}`}
-                onClick={() => setDeleteBook(book)}
-              >
-                ×
-              </button>
+              {!readOnly ? (
+                <button
+                  className="icon-button delete-row"
+                  aria-label={`Remove ${book.title}`}
+                  onClick={() => setDeleteBook(book)}
+                >
+                  ×
+                </button>
+              ) : null}
             </div>
           ))}
         </div>
@@ -510,32 +531,41 @@ export function Library() {
           </div>
           <h2>A place for your next good read.</h2>
           <p>
-            Add a PDF, EPUB, or Markdown file.
+            {readOnly
+              ? "Sign in to read the books you saved on your computer."
+              : "Add a PDF, EPUB, or Markdown file."}
             <br />
-            We’ll make room for the words.
+            {readOnly
+              ? "Your library will appear here after syncing."
+              : "We’ll make room for the words."}
           </p>
-          <button className="button" disabled={busy} onClick={sample}>
-            Try a sample book <span aria-hidden="true">→</span>
-          </button>
+          {!readOnly ? (
+            <button className="button" disabled={busy} onClick={sample}>
+              Try a sample book <span aria-hidden="true">→</span>
+            </button>
+          ) : null}
           <small>
-            Conversion stays on your computer. Reading progress stays in this
-            browser.
+            {readOnly
+              ? "Add and edit books in the local app. Your progress and bookmarks sync as you read."
+              : "Conversion stays on your computer. Sign in to sync your library and progress."}
           </small>
         </section>
       )}
       <footer className="library-footer">
         <span>Made for reading, at your pace.</span>
-        <div>
-          {books.length ? (
-            <button disabled={busy} onClick={sample}>
-              Try a sample book
+        {!readOnly ? (
+          <div>
+            {books.length ? (
+              <button disabled={busy} onClick={sample}>
+                Try a sample book
+              </button>
+            ) : null}
+            <button onClick={migrate} disabled={busy}>
+              Copy old readmd library
             </button>
-          ) : null}
-          <button onClick={migrate} disabled={busy}>
-            Copy old readmd library
-          </button>
-          <Link href="/legacy/index.html">Original reader ↗</Link>
-        </div>
+            <Link href="/legacy/index.html">Original reader ↗</Link>
+          </div>
+        ) : null}
       </footer>
       {selected ? (
         <Dialog title={selected.title} onClose={() => setSelected(null)}>
@@ -566,7 +596,7 @@ export function Library() {
           </button>
         </Dialog>
       ) : null}
-      {deleteBook ? (
+      {deleteBook && !readOnly ? (
         <Dialog title="Remove this book?" onClose={() => setDeleteBook(null)}>
           <p>
             Remove “{deleteBook.title}” and its saved reading position from this{" "}
