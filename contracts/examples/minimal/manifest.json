@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "example-book",
+  "title": "Portable Book",
+  "source": {
+    "format": "markdown",
+    "sha256": "770bf5e74515234c50be12c44d3d63384644a293db6c943df6b41f96ba01b7e5"
+  },
+  "converter": {
+    "version": "0.1.0",
+    "profile": "fast"
+  },
+  "chapters": [
+    {
+      "id": "introduction",
+      "title": "Introduction",
+      "path": "chapters/introduction.json",
+      "words": 6,
+      "depth": 0
+    }
+  ],
+  "words": 6,
+  "issues": []
+}

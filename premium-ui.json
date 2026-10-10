@@ -1,0 +1,15 @@
+{
+  "profile": "product-admin",
+  "sourceRoots": ["apps/web/src"],
+  "canonicalMap": "UX-CONTRACT.md",
+  "requiredCapabilities": ["Select/Listbox", "Form", "Scrollbar", "Toast", "CRUD"],
+  "ownership": {"Select/Listbox": "native"},
+  "requiredCommands": ["typecheck", "unit", "browser", "accessibility"],
+  "commands": {
+    "typecheck": "npm --prefix apps/web run typecheck",
+    "unit": "npm --prefix apps/web test",
+    "browser": "cd apps/web && READMD_PRODUCTION_TEST=1 npx playwright test",
+    "accessibility": "cd apps/web && npx playwright test tests/accessibility.spec.ts"
+  },
+  "evidence": {"crudFullFlow": "apps/web/tests/reader.spec.ts", "failurePaths": "services/converter/tests/test_api.py"}
+}

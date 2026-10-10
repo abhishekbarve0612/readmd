@@ -1,0 +1,53 @@
+{
+  "id": "introduction",
+  "title": "Introduction",
+  "words": 6,
+  "blocks": [
+    {
+      "id": "heading1",
+      "type": "heading",
+      "level": 1,
+      "content": [
+        {
+          "type": "text",
+          "text": "Introduction"
+        }
+      ],
+      "source": [
+        {
+          "format": "markdown",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "paragraph1",
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "This is a "
+        },
+        {
+          "type": "strong",
+          "children": [
+            {
+              "type": "text",
+              "text": "portable"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " book."
+        }
+      ],
+      "source": [
+        {
+          "format": "markdown",
+          "line": 3
+        }
+      ]
+    }
+  ]
+}

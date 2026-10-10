@@ -1,0 +1,12 @@
+{
+  "name": "readmd",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix apps/web run build",
+    "test": "npm --prefix apps/web test",
+    "test:python": "services/converter/.venv/bin/python -m pytest services/converter/tests -q",
+    "start": "node scripts/dev.mjs --production",
+    "test:browser": "npm --prefix apps/web run test:browser --"
+  }
+}

@@ -1,0 +1,98 @@
+# Local book reader
+
+Next.js provides the library and reading interface. An independent Python service converts embedded-text PDFs, EPUBs, Markdown, and text into portable book bundles. Conversion runs on your computer, with no required LLMs. Optional Supabase sync transfers converted reading bundles and reading state to your private account.
+
+## Setup and launch
+
+Requirements: Node.js 20.9+ (tested on 24.13), Python 3.12+, and [uv](https://docs.astral.sh/uv/).
+
+From this repository:
+
+```sh
+uv sync --project services/converter --extra dev --locked --python 3.12
+npm --prefix apps/web ci
+npm run dev
+```
+
+Open <http://localhost:3000>. Use **Add a book** or try the sample. Stop both services with Ctrl+C. The Python API listens only on `127.0.0.1:8000`; Next.js exposes port 3000 and proxies conversion requests. `PORT`, `CONVERTER_PORT`, and `READMD_DATA_DIR` can be set before launching.
+
+For production mode, including offline support:
+
+```sh
+npm run build
+npm start
+```
+
+The build also prepares a copy of the original reader and an original sample book. It requires the converter environment created above.
+
+## Read on a phone
+
+Keep the computer running, connect both devices to the same Wi-Fi, and open `http://<computer-wifi-address>:3000` on the phone. Allow local-network access if your firewall asks. Importing a document uploads it to your computer’s converter. This personal version assumes a trusted local network. Optional library sync has account sign-in, but the local conversion API remains unauthenticated and should not be exposed to the internet.
+
+Font size, typeface, line spacing, reading width, and light/sepia/dark themes are adjustable. Contents and previous/next chapters work locally. A bookmark, reading position, and chapter edits can synchronize when you sign into the same private library on both devices. Only the active chapter is rendered. Books are cached when opened. Without cloud sign-in, edits and progress belong to that browser. When signed in, successful sync makes them available to your other devices; changes still waiting to sync can be lost if browser storage is cleared.
+
+Offline reload is supported by the production build on secure origins: `localhost` or HTTPS. Ordinary phone LAN HTTP can read while the server runs and stores books locally, but browsers do not permit its offline service worker. Offline availability also depends on browser storage retention. Export important books and edits as backups.
+
+## Conversion and corrections
+
+Standard processing uses PDF text coordinates and fonts, or the EPUB’s publication spine and navigation. It removes recurring PDF page furniture, rejoins wrapped prose, keeps semantic EPUB emphasis/lists/quotes/preformatted text/tables, and conservatively joins clear artificial EPUB line wraps. It never paraphrases the book. PDF typography and complex structures may need manual checking.
+
+Native outlines/navigation and detected headings create chapters. Unstructured content falls back to sections of roughly 4,000 words at block boundaries. Converted EPUBs remain heuristic: chapter edits let you rename, split before the current paragraph, or merge with the next chapter. Edits are saved in this browser and included in its exports. When signed in, they also queue for cloud sync. Reimporting an existing book preserves its cached version and anchors; remove it first if you intentionally want a different revision.
+
+Entirely scanned/image-only PDFs are rejected. Mixed PDFs disclose unavailable page numbers and require **Keep readable pages** before appearing in the library. Cancelling prevents publication; service restarts retain the original and mark unfinished jobs interrupted for retry. Originals are accessible for service-converted books and remain separate from exported reading bundles.
+
+## Standalone converter
+
+No web server is needed:
+
+```sh
+services/converter/.venv/bin/python -m readmd_converter convert "/path/to/book.pdf" --output ./books
+```
+
+Output contains a `.readmd.zip` bundle and a safely named book folder with `00 - Contents.md` and ordered chapter files. A short book identifier prevents same-title folder collisions. Repeated conversion with the same source/profile/converter version reuses validated output. `--accept-partial` explicitly permits mixed-page output. Exit codes: 0 success, 2 unsupported/invalid, 3 partial acceptance needed, 4 conversion/storage failure, 130 interrupted.
+
+Import a `.readmd.zip` with **Add a book**, even when the converter is unavailable. The ZIP contains `manifest.json`, structured `chapters/*.json`, and `markdown/<book-title-id>/` with a contents index. Browser export includes chapter corrections, but excludes the original, bookmarks, and reading position. The Markdown folder also works with the original readmd interface.
+
+## Existing readmd library
+
+The original app remains at `/legacy/index.html`; its source files and optional sync configuration are unchanged. **Copy old readmd library** copies documents from the same origin into the new browser library without deleting originals. For another origin, open the retained reader there, use its generated **Export local library** bridge, and import the JSON backup here. Legacy scroll percentages cannot map exactly into reflowed chapters; bookmark mapping is best effort. New book data never enters the old sync keys or Supabase path.
+
+## Optional detailed layout processing
+
+This experimental adapter is excluded from the default installation and has not been benchmarked in this environment. Standard prose extraction is the verified default. To evaluate it yourself:
+
+```sh
+uv sync --project services/converter --extra dev --extra layout --locked
+services/converter/.venv/bin/docling-tools models download --output-dir ./local-models
+READMD_LAYOUT_MODELS="$PWD/local-models" npm run dev
+```
+
+The installed CLI’s `--help` describes model selection. Model downloads can be large and are a separate explicit setup step. The service shows Detailed layout only when the optional package and model directory exist. OCR, picture descriptions, remote services, and external plugins are disabled. Missing models fail clearly; the app does not silently download them during conversion. See [Docling offline setup](https://docling-project.github.io/docling/usage/advanced_options/).
+
+## Storage and backups
+
+Service uploads, retained originals, SQLite job records, and book artifacts live under ignored `.readmd-data/` by default. Back up that folder for server-side originals/books. Export browser-corrected books separately. Removing a service book deletes its published copy; historical jobs retain their original for recovery. Browser-only imports are removed only from that browser.
+
+See [extraction evaluation](reflow-extraction-evaluation.md), [dependencies](reflow-dependencies.md), and [implementation ledger](implementation-progress.md).
+
+## Optional cross-device sync
+
+Use a separate Supabase project for this Next.js reader. Its tables and private bucket are independent of the original Markdown reader's `readmd_docs` and `config.js`.
+
+1. Run the complete [sync migration](../supabase/002_readmd_books_sync.sql) in the new project's SQL Editor.
+2. Copy `apps/web/.env.example` to `apps/web/.env.local`, then enter the project URL and publishable key (a legacy anon key is also accepted). This local file is ignored by Git. Rebuild a production deployment after changing public environment settings.
+3. In Supabase → Authentication → Users → Add user, provision your email/password account. Enter its password only in the app. The reader has sign-in rather than public registration; you may disable new signups in Supabase after provisioning your personal account.
+4. Open **Sign in to sync** in the library. Leave **Copy this browser's local books** selected to adopt the current local library. Originals remain local. An existing cloud book or tombstone is not replaced by this adoption.
+5. Sign in with the same account on the phone. Your converted books and reading state download automatically. **Sync now** retries pending work; local book reading and saves continue during a connection failure.
+
+Account libraries have separate browser caches. Signing out returns to the local-only library without removing the account's cached downloads or pending work. Account changes in another tab reload the selected library. A cached account opens without waiting for an expired session to refresh offline; signing in again is needed to resume cloud sync.
+
+Book content is stored as immutable compressed reading bundles in a private bucket, capped at 50 MB per bundle. Font/theme/size preferences remain device-local. Progress and bookmarks use small independent state updates; scrolling does not upload the book again. Changes sync after a short pause, on reconnect, on returning to the tab, and periodically while visible. A page closed before a network request completes retains the pending change in IndexedDB for the next visit; background sync while the browser is closed is not promised.
+
+Concurrent chapter edits preserve both versions: the cloud version keeps the original book ID, and the independently edited version becomes a separately named **(conflict copy)**. Progress and bookmarks merge separately; a successfully sent bookmark is not resent by a later queued scroll. If both devices deliberately change the same state field before syncing, the last successful sync of that field wins. Device clocks do not decide content revisions.
+
+Removing a signed-in book removes it from the synchronized library on all devices using a tombstone, while retaining server bundle versions and the computer's original. An offline cache or automatic local-library copy does not recreate a tombstoned ID. Reimporting that book manually is an explicit restoration. Export a backup before intentional removal. There is no separate “remove download only” control in this initial sync interface.
+
+Supabase sync does not host the frontend. The phone still needs the existing LAN URL while the computer is running, or a separately hosted frontend. Reliable phone service-worker offline reload requires HTTPS. Cloud reading does not require the Python converter, which remains local and unavailable on a frontend-only host. Do not expose the current unauthenticated converter proxy to the public internet.
+
+Setup does not require a service-role key or database password. The application uses user sessions, owner policies, and revision-checked database functions. See [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) and [private storage](https://supabase.com/docs/guides/storage/buckets/fundamentals).
