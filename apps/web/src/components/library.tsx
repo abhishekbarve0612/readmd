@@ -532,7 +532,7 @@ export function Library() {
           <h2>A place for your next good read.</h2>
           <p>
             {readOnly
-              ? "Sign in to read the books you saved on your computer."
+              ? "Read the books you saved on your computer."
               : "Add a PDF, EPUB, or Markdown file."}
             <br />
             {readOnly

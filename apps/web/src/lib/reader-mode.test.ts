@@ -64,6 +64,8 @@ it("hosted sign-in cannot adopt local book content", async () => {
 
 it("hosted library omits import and conversion controls", async () => {
   vi.stubEnv("NEXT_PUBLIC_READMD_MODE", "reader");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://shared-test.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
   vi.stubGlobal("React", React);
   const { Library } = await import("../components/library");
   const html = renderToStaticMarkup(React.createElement(Library));
@@ -72,4 +74,7 @@ it("hosted library omits import and conversion controls", async () => {
   expect(html).not.toContain("Copy old readmd library");
   expect(html).not.toContain("Original reader");
   expect(html).not.toContain('type="file"');
+  expect(html).not.toContain("Sign in");
+  expect(html).not.toContain('type="password"');
+  expect(html).toContain("Refresh library");
 });

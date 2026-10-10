@@ -39,7 +39,31 @@ export function SyncControls() {
       stop?.();
     };
   }, []);
-  if (!syncConfigured) return null;
+  if (!syncConfigured)
+    return readerOnly() ? (
+      <p className="message">The library connection is not configured yet.</p>
+    ) : null;
+  if (readerOnly())
+    return (
+      <div className="sync-account">
+        <button
+          className="button ghost sync-trigger"
+          disabled={state.mode === "syncing"}
+          onClick={() => void syncNow()}
+        >
+          {state.mode === "syncing" ? "Syncing…" : "Refresh library"}
+        </button>
+        <p
+          className={state.message ? "message error" : "muted"}
+          role={state.message ? "alert" : "status"}
+        >
+          {state.message ||
+            (state.pending
+              ? "Saving your reading place…"
+              : "Your library, progress, and bookmarks sync automatically.")}
+        </p>
+      </div>
+    );
   const signedIn = Boolean(state.email),
     label =
       state.mode === "syncing"

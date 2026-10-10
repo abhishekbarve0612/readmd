@@ -4,6 +4,7 @@ import { syncOnce } from "./sync-engine";
 import { cloudError, supabaseProvider } from "./supabase-sync";
 import { getSyncMeta } from "./sync-store";
 import { readerOnly, requireLocalEditor } from "./app-mode";
+import { sharedLibraryProvider } from "./shared-library";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const key =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
@@ -47,8 +48,8 @@ export async function cloudClient() {
     clientPromise = import("@supabase/supabase-js").then(({ createClient }) =>
       createClient(url, key, {
         auth: {
-          persistSession: true,
-          autoRefreshToken: true,
+          persistSession: !readerOnly(),
+          autoRefreshToken: !readerOnly(),
           detectSessionInUrl: false,
         },
       }),
@@ -59,6 +60,8 @@ export function openAppRepository(): Promise<BookRepository> {
   if (!repositoryPromise)
     repositoryPromise = (async () => {
       if (!syncConfigured) return openRepository();
+      if (readerOnly())
+        return openRepository(`readmd-shared:${url}`, { sync: true });
       // The selected cache must open even when an expired session cannot refresh offline.
       const cached = localStorage.getItem(workspaceKey);
       return cached && /^[a-f0-9-]{36}$/.test(cached)
@@ -74,6 +77,18 @@ export function syncNow(): Promise<void> {
     const repo = await openAppRepository(),
       client = await cloudClient();
     if (!client || !repo.syncEnabled) return;
+    if (readerOnly()) {
+      publish({ mode: "syncing", message: "", email: "" });
+      await syncOnce(repo, await sharedLibraryProvider(client));
+      const entries = await repo.db.getAll("sync");
+      publish({
+        mode: "idle",
+        message: "",
+        pending: entries.filter((e) => e.stateToken).length,
+      });
+      window.dispatchEvent(new Event("readmd:cloud-change"));
+      return;
+    }
     const { data, error } = await client.auth.getSession();
     const id = data.session?.user.id;
     if (error || !id || !repo.db.name.endsWith(":" + id))

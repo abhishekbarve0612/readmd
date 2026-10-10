@@ -66,3 +66,7 @@ The phone still needs a reachable frontend URL. Supabase sync does not host the 
 - [Private storage buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals)
 - [Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
 - [Password authentication](https://supabase.com/docs/guides/auth/passwords)
+
+## Single-user hosted reading amendment
+
+The user subsequently chose no sign-in and automatic shared reading state, superseding account selection for the hosted reader. Migration 003 designates the sole existing library owner. Anonymous readers can fetch that library’s metadata/current bundles and use a revision-checked, validated shared-state RPC for the same owner’s active books. Anyone with site access can read and update the shared progress/bookmark. Hosted readers use a dedicated shared cache and a session-free SDK client; no password or privileged key is embedded. Content publication and local conversion remain owner operations using the already saved local connection. This migration must be applied in the Supabase SQL Editor before live verification.

@@ -108,3 +108,142 @@ it("enforces owner isolation, immutable files, revisions and tombstones in Postg
     await db.close();
   }
 }, 30000);
+it("shared reading exposes one library and permits only revision-checked progress updates", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create schema auth; create schema storage;
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      grant usage on schema auth,storage,public to anon,authenticated;
+      create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+      create table storage.objects(id bigint generated always as identity primary key,bucket_id text,name text);
+      alter table storage.objects enable row level security;
+      grant select,insert,update,delete on storage.objects to anon,authenticated;
+      grant usage on sequence storage.objects_id_seq to anon,authenticated;`);
+    await db.exec(
+      readFileSync(
+        new URL(
+          "../../../../supabase/002_readmd_books_sync.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const seed = async (uid: string, id: string, deleted = false) => {
+      const object = `${uid}/${id}/${"a".repeat(64)}.readmd.zip`;
+      await db.query(
+        "insert into public.readmd_books(user_id,book_id,manifest,object_path,content_hash,deleted_at) values($1,$2,$3::jsonb,$4,$5,$6)",
+        [
+          uid,
+          id,
+          JSON.stringify({ id }),
+          object,
+          "a".repeat(64),
+          deleted ? new Date().toISOString() : null,
+        ],
+      );
+      await db.query(
+        "insert into storage.objects(bucket_id,name) values('readmd-books',$1)",
+        [object],
+      );
+    };
+    await seed(owner, "active");
+    await seed(owner, "removed", true);
+    await db.exec(
+      readFileSync(
+        new URL(
+          "../../../../supabase/003_readmd_public_reader.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    await seed(other, "private");
+    await db.query(
+      "insert into storage.objects(bucket_id,name) values('readmd-books',$1)",
+      [`${owner}/active/${"b".repeat(64)}.readmd.zip`],
+    );
+    await db.query(
+      "insert into public.readmd_reading_state(user_id,book_id,state) values($1,'active','{}')",
+      [owner],
+    );
+    await db.exec("set role anon");
+    expect(
+      (
+        await db.query(
+          "select book_id from public.readmd_books order by book_id",
+        )
+      ).rows,
+    ).toEqual([{ book_id: "active" }, { book_id: "removed" }]);
+    expect(
+      (await db.query("select book_id from public.readmd_reading_state")).rows,
+    ).toEqual([{ book_id: "active" }]);
+    expect((await db.query("select name from storage.objects")).rows).toEqual([
+      { name: `${owner}/active/${"a".repeat(64)}.readmd.zip` },
+    ]);
+    await expect(
+      db.query("update public.readmd_public_reader set owner_id=$1", [other]),
+    ).rejects.toThrow();
+    await expect(
+      db.query("select * from public.readmd_save_state('active',0,'{}')"),
+    ).rejects.toThrow();
+    const state = JSON.stringify({
+      position: null,
+      bookmark: null,
+      updated: 2,
+    });
+    expect(
+      (
+        await db.query(
+          "select revision from public.readmd_save_shared_state('active',1,$1::jsonb)",
+          [state],
+        )
+      ).rows,
+    ).toEqual([{ revision: 2 }]);
+    expect(
+      (
+        await db.query(
+          "select revision from public.readmd_save_shared_state('active',1,$1::jsonb)",
+          [state],
+        )
+      ).rows,
+    ).toEqual([]);
+    await expect(
+      db.query(
+        "select * from public.readmd_save_shared_state('private',0,$1::jsonb)",
+        [state],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      db.query(
+        "select * from public.readmd_save_shared_state('removed',0,$1::jsonb)",
+        [state],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      db.query(
+        "select * from public.readmd_save_shared_state('active',2,'{}')",
+      ),
+    ).rejects.toThrow();
+    for (const invalid of [
+      '{"position":null,"bookmark":null,"updated":1e400}',
+      '{"position":{"chapterId":123,"blockId":"p1","offset":0},"bookmark":null,"updated":2}',
+      '{"position":{"chapterId":"ch1","blockId":123,"offset":0},"bookmark":null,"updated":2}',
+    ])
+      await expect(
+        db.query(
+          "select * from public.readmd_save_shared_state('active',2,$1::jsonb)",
+          [invalid],
+        ),
+      ).rejects.toThrow();
+    await expect(
+      db.query(
+        "insert into storage.objects(bucket_id,name) values('readmd-books','test')",
+      ),
+    ).rejects.toThrow();
+    expect(
+      (await db.query("delete from storage.objects returning id")).rows,
+    ).toEqual([]);
+  } finally {
+    await db.close();
+  }
+}, 30000);

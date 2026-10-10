@@ -67,3 +67,18 @@ it("another tab switching accounts reloads the library instead of retaining the 
   expect(reload).toHaveBeenCalledWith("/");
   stop();
 });
+it("hosted reader opens the shared library without selecting or authenticating an account", async () => {
+  vi.stubEnv("NEXT_PUBLIC_READMD_MODE", "reader");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://shared-test.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+  vi.stubGlobal("localStorage", {
+    getItem: () => {
+      throw new Error("Must not inspect an account");
+    },
+  });
+  const { openAppRepository } = await import("./cloud");
+  const repo = await openAppRepository();
+  expect(repo.db.name).toBe("readmd-shared:https://shared-test.supabase.co");
+  expect(repo.syncEnabled).toBe(true);
+  repo.db.close();
+});

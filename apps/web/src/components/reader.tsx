@@ -82,7 +82,7 @@ export function Reader() {
         if (!b) {
           if (readerOnly())
             throw new Error(
-              "This book is not downloaded. Sign in and sync your library, then open it again.",
+              "This book is not downloaded. Refresh your library, then open it again.",
             );
           b = await fetchBook(id);
           await repo.current.putBook(b);
