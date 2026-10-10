@@ -20,15 +20,32 @@
 <main id="library" hidden>
   <header class="lib-head">
     <h1>Library</h1>
-    <button id="add-btn" class="pill" type="button">Add</button>
+    <div class="lib-actions">
+      <button id="sync-btn" class="sync-btn" type="button" hidden></button>
+      <button id="add-btn" class="pill" type="button">Add</button>
+    </div>
   </header>
   <ul id="doc-list" class="doc-list"></ul>
   <div id="empty" class="empty" hidden>
     <p>Nothing here yet.</p>
-    <button id="add-btn-empty" class="pill pill-solid" type="button">Add a markdown file</button>
+    <div class="empty-actions">
+      <button id="empty-upload" class="pill pill-solid" type="button">Upload files</button>
+      <button id="empty-paste" class="pill" type="button">Paste markdown</button>
+    </div>
   </div>
   <input id="file-input" type="file" accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain" multiple hidden>
 </main>
+
+<!-- Paste -->
+<div id="paste" class="paste" hidden>
+  <header class="paste-head">
+    <button id="paste-cancel" class="pill" type="button">Cancel</button>
+    <button id="paste-save" class="pill pill-solid" type="button" disabled>Save</button>
+  </header>
+  <input id="paste-name" class="field" type="text" placeholder="Name (optional)" autocomplete="off" enterkeyhint="next">
+  <textarea id="paste-text" class="paste-text" placeholder="Paste markdown here" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+  <button id="paste-clip" class="pill paste-clip" type="button">Paste from clipboard</button>
+</div>
 
 <!-- Reader -->
 <div id="reader" hidden>
@@ -41,13 +58,14 @@
     </button>
     <button id="aa-btn" class="icon-btn aa" type="button" aria-label="Reading settings">Aa</button>
   </header>
-  <div id="toast" class="toast" hidden></div>
   <article id="content" class="prose"></article>
   <footer class="end-mark" aria-hidden="true">&#8226;</footer>
 </div>
 
-<!-- Settings sheet -->
+<div id="toast" class="toast" hidden></div>
 <div id="sheet-backdrop" hidden></div>
+
+<!-- Reading settings sheet -->
 <section id="sheet" class="sheet" hidden aria-label="Reading settings">
   <div class="row">
     <button id="size-down" class="seg" type="button" aria-label="Smaller text"><span style="font-size:.8em">A</span></button>
@@ -74,8 +92,35 @@
   </div>
 </section>
 
+<!-- Add sheet -->
+<section id="add-sheet" class="sheet" hidden aria-label="Add">
+  <button id="add-upload" class="seg" type="button">Upload files</button>
+  <button id="add-paste" class="seg" type="button">Paste markdown</button>
+</section>
+
+<!-- Account / sync sheet -->
+<section id="account-sheet" class="sheet" hidden aria-label="Sync">
+  <form id="signin-form" class="col" autocomplete="on">
+    <p class="note">Sign in to keep your library in sync across devices. Use the same account as your DSA apps.</p>
+    <input id="acc-email" class="field" type="email" placeholder="Email" autocomplete="username" required>
+    <input id="acc-pass" class="field" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button id="signin-btn" class="seg seg-solid" type="submit">Sign in</button>
+  </form>
+  <div id="signed-in" class="col" hidden>
+    <p class="note"><span id="acc-who"></span></p>
+    <div class="row">
+      <button id="sync-now" class="seg" type="button">Sync now</button>
+      <button id="signout-btn" class="seg" type="button">Sign out</button>
+    </div>
+  </div>
+  <p id="acc-msg" class="note msg" hidden></p>
+</section>
+
 <script src="vendor/marked.min.js"></script>
 <script src="vendor/purify.min.js"></script>
+<script src="vendor/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

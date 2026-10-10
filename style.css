@@ -175,3 +175,34 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .seg.on { border-color: var(--accent); color: var(--accent); background: var(--code-bg); }
 .seg.danger { color: #b3382c; }
 .size-val { flex: 1.2; display: grid; place-items: center; font-size: .85rem; color: var(--muted); }
+
+/* ---------- Library actions, sync ---------- */
+.lib-actions { display: flex; align-items: center; gap: 10px; }
+.sync-btn { font-size: .78rem; color: var(--muted); padding: 6px 4px; }
+.sync-btn.err { color: #b3382c; }
+.empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---------- Paste screen ---------- */
+.paste {
+  display: flex; flex-direction: column; gap: 10px; height: 100dvh; max-width: 640px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px);
+}
+.paste-head { display: flex; justify-content: space-between; }
+.pill:disabled { opacity: .4; }
+.field {
+  width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: transparent; color: var(--fg); font: 1rem var(--sans); outline: none;
+}
+.field:focus, .paste-text:focus { border-color: var(--accent); }
+.paste-text {
+  flex: 1; min-height: 0; width: 100%; resize: none; padding: 12px; border: 1px solid var(--line);
+  border-radius: 10px; background: transparent; color: var(--fg); font: .9rem/1.5 var(--mono); outline: none;
+}
+.paste-clip { align-self: center; }
+
+/* ---------- Sheets: add + account ---------- */
+.sheet .col { display: flex; flex-direction: column; gap: 10px; }
+.sheet .note { margin: 0; font-size: .85rem; line-height: 1.45; color: var(--muted); }
+.sheet .msg { color: #b3382c; }
+.sheet .msg.ok { color: var(--muted); }
+.seg-solid { background: var(--accent); color: var(--bg); border-color: var(--accent); }

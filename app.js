@@ -6,7 +6,7 @@
   const DOC_KEY = (id) => 'readmd:doc:' + id;
   const PREF_KEY = 'readmd:prefs';
 
-  // ---------- storage ----------
+  // ---------- local storage ----------
   const read = (k, fallback) => {
     try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); }
     catch { return fallback; }
@@ -16,13 +16,42 @@
     catch { alert('Storage is full or blocked. Could not save.'); return false; }
   };
 
-  let index = read(IDX_KEY, []);           // [{id,title,snippet,words,added,pos}]
+  // meta: {id,title,snippet,words,added,pos,bm,u, dirty?:'new'|'meta', del?:true}
+  //   u     = last change (ms), used for last-write-wins between devices
+  //   dirty = needs pushing to the cloud;  del = deleted, tombstone until pushed
+  let index = read(IDX_KEY, []);
   const prefs = Object.assign({ size: 19, theme: 'auto', font: 'serif' }, read(PREF_KEY, {}));
 
   const saveIndex = () => write(IDX_KEY, index);
   const savePrefs = () => write(PREF_KEY, prefs);
-  const getText = (id) => read(DOC_KEY(id), '');
-  const find = (id) => index.find((d) => d.id === id);
+  const rawText = (id) => { try { return localStorage.getItem(DOC_KEY(id)); } catch { return null; } };
+  const putText = (id, text) => write(DOC_KEY(id), text);
+  const getText = (id) => { const r = rawText(id); return r == null ? null : JSON.parse(r); };
+  const live = () => index.filter((d) => !d.del);
+  const find = (id) => live().find((d) => d.id === id);
+
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+
+  // Files saved by the first version used short ids; the cloud table needs uuids.
+  (function migrate() {
+    const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+    let changed = false;
+    for (const d of index) {
+      if (!d.u) { d.u = d.added || Date.now(); changed = true; }
+      if (!isUuid(d.id)) {
+        const old = rawText(d.id), id = uuid();
+        if (old != null) { try { localStorage.setItem(DOC_KEY(id), old); localStorage.removeItem(DOC_KEY(d.id)); } catch { continue; } }
+        d.id = id; d.dirty = 'new'; changed = true;
+      }
+    }
+    if (changed) saveIndex();
+  })();
 
   // ---------- markdown helpers ----------
   const stripFrontmatter = (t) => t.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
@@ -46,40 +75,44 @@
     return t || 'Untitled';
   }
 
-  function deriveSnippet(text, title) {
+  function deriveSnippet(text) {
     const body = stripFrontmatter(text)
       .replace(/^\s{0,3}#{1,6}\s+.*$/m, '')   // drop first heading
       .replace(/```[\s\S]*?```/g, ' ');
-    const s = plain(body);
-    return s.slice(0, 160);
+    return plain(body).slice(0, 160);
   }
 
   const wordCount = (t) => (t.match(/\S+/g) || []).length;
   const minutes = (w) => Math.max(1, Math.round(w / 230));
 
-  // ---------- adding files ----------
+  // ---------- adding: upload + paste ----------
+  // Returns the new doc, or null if nothing to add / storage failed.
+  function addDoc(text, { filename = '', name = '' } = {}) {
+    if (!text.trim()) return null;
+    const now = Date.now();
+    const doc = {
+      id: uuid(),
+      title: name.trim() || deriveTitle(text, filename),
+      snippet: deriveSnippet(text),
+      words: wordCount(text),
+      added: now, u: now, pos: 0, dirty: 'new',
+    };
+    if (!putText(doc.id, text)) return null;
+    index.unshift(doc);
+    saveIndex();
+    return doc;
+  }
+
   async function addFiles(fileList) {
     const files = Array.from(fileList || []);
     let last = null;
     for (const f of files) {
       let text;
       try { text = await f.text(); } catch { continue; }
-      if (!text.trim()) continue;
-      const doc = {
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        title: deriveTitle(text, f.name),
-        snippet: '',
-        words: wordCount(text),
-        added: Date.now(),
-        pos: 0,
-      };
-      doc.snippet = deriveSnippet(text, doc.title);
-      if (!write(DOC_KEY(doc.id), text)) break;
-      index.unshift(doc);
-      last = doc;
+      last = addDoc(text, { filename: f.name }) || last;
     }
-    saveIndex();
     renderLibrary();
+    scheduleSync();
     if (files.length === 1 && last) location.hash = '#/d/' + last.id;
   }
 
@@ -87,9 +120,10 @@
   function renderLibrary() {
     const list = $('doc-list');
     list.textContent = '';
-    $('empty').hidden = index.length > 0;
-    $('add-btn').hidden = index.length === 0;
-    for (const d of index) {
+    const docs = live().sort((a, b) => b.added - a.added);
+    $('empty').hidden = docs.length > 0;
+    $('add-btn').hidden = docs.length === 0;
+    for (const d of docs) {
       const li = document.createElement('li');
       const a = document.createElement('a');
       a.href = '#/d/' + d.id;
@@ -119,18 +153,32 @@
     }
   });
 
-  function openDoc(id) {
+  async function openDoc(id) {
     const doc = find(id);
     if (!doc) { location.hash = '#/'; return; }
     current = doc;
-    const md = stripFrontmatter(getText(id));
-    const html = marked.parse(md, { gfm: true, breaks: false });
-    $('content').innerHTML = DOMPurify.sanitize(html);
     $('bar-title').textContent = doc.title;
     document.title = doc.title;
     show('reader');
     hideBar();
-    closeSheet();
+    closeSheets();
+
+    let text = getText(id);
+    if (text == null) {
+      // file lives in the cloud only (added on another device): fetch it once, then keep it
+      $('content').innerHTML = '<p style="color:var(--muted)">Loading…</p>';
+      try {
+        text = await Sync.fetchContent(id);
+        putText(id, text);
+      } catch {
+        if (current !== doc) return;
+        $('content').innerHTML = '<p style="color:var(--muted)">Couldn’t load this file. Check your connection and try again.</p>';
+        return;
+      }
+      if (current !== doc) return;
+    }
+    const html = marked.parse(stripFrontmatter(text), { gfm: true, breaks: false });
+    $('content').innerHTML = DOMPurify.sanitize(html);
     markBookmark();
     requestAnimationFrame(() => {
       if (doc.bm && bmBlock()) { gotoBookmark(); return; }
@@ -165,7 +213,7 @@
     if (i < 0) i = blocks.length - 1;
     if (i < 0) return;
     current.bm = { i, t: (blocks[i].textContent || '').trim().slice(0, 60) };
-    saveIndex();
+    touch(current);
     markBookmark();
     toast('Bookmarked');
   }
@@ -179,15 +227,16 @@
   }
 
   $('bm-btn').addEventListener('click', setBookmark);
-  $('bm-go').addEventListener('click', () => { closeSheet(); gotoBookmark(); });
+  $('bm-go').addEventListener('click', () => { closeSheets(); gotoBookmark(); });
   $('bm-clear').addEventListener('click', () => {
     delete current.bm;
-    saveIndex();
+    touch(current);
     markBookmark();
-    closeSheet();
+    closeSheets();
     toast('Bookmark cleared');
   });
 
+  // ---------- scroll / progress ----------
   function scrollFraction() {
     const max = document.documentElement.scrollHeight - innerHeight;
     return max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 1;
@@ -207,17 +256,23 @@
     saveTimer = setTimeout(persistPos, 400);
   }, { passive: true });
 
+  // Reading position is saved locally right away and pushed to the cloud when you leave
+  // (pushing on every pause would be needlessly chatty).
   function persistPos() {
-    if (!current) return;
-    current.pos = scrollFraction();
-    saveIndex();
+    if (!current || $('reader').hidden) return;
+    const f = scrollFraction();
+    if (Math.abs(f - (current.pos || 0)) < 0.005) return;
+    current.pos = f;
+    touch(current, { quiet: true });
   }
-  addEventListener('pagehide', persistPos);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) persistPos(); });
+  function flush() { persistPos(); syncNow(); }
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flush(); else syncNow({ pull: true });
+  });
 
   // tap the text to toggle the top bar
   const bar = $('bar');
-  const showBar = () => bar.classList.add('show');
   const hideBar = () => bar.classList.remove('show');
   $('content').addEventListener('click', (e) => {
     if (e.target.closest('a')) return;
@@ -230,11 +285,19 @@
     if (history.length > 1) history.back(); else location.hash = '#/';
   });
 
-  // ---------- settings sheet ----------
-  function openSheet() { $('sheet').hidden = false; $('sheet-backdrop').hidden = false; }
-  function closeSheet() { $('sheet').hidden = true; $('sheet-backdrop').hidden = true; }
-  $('aa-btn').addEventListener('click', openSheet);
-  $('sheet-backdrop').addEventListener('click', closeSheet);
+  // ---------- sheets ----------
+  const SHEETS = ['sheet', 'add-sheet', 'account-sheet'];
+  function openSheet(id) {
+    closeSheets();
+    $(id).hidden = false;
+    $('sheet-backdrop').hidden = false;
+  }
+  function closeSheets() {
+    SHEETS.forEach((id) => { $(id).hidden = true; });
+    $('sheet-backdrop').hidden = true;
+  }
+  $('aa-btn').addEventListener('click', () => openSheet('sheet'));
+  $('sheet-backdrop').addEventListener('click', closeSheets);
 
   function applyPrefs() {
     const r = document.documentElement;
@@ -274,28 +337,234 @@
     const name = prompt('Name', current.title);
     if (name && name.trim()) {
       current.title = name.trim();
-      saveIndex();
+      touch(current);
       $('bar-title').textContent = current.title;
       document.title = current.title;
     }
-    closeSheet();
+    closeSheets();
   });
+
+  function removeDoc(doc) {
+    try { localStorage.removeItem(DOC_KEY(doc.id)); } catch { /* ignore */ }
+    if (doc.dirty === 'new') {
+      index = index.filter((d) => d !== doc);          // never reached the cloud
+    } else {
+      doc.del = true; doc.u = Date.now(); doc.dirty = 'meta';   // tombstone until pushed
+    }
+    saveIndex();
+  }
+
   $('delete-btn').addEventListener('click', () => {
     if (!current) return;
     if (!confirm('Delete "' + current.title + '"?')) return;
-    const id = current.id;
-    localStorage.removeItem(DOC_KEY(id));
-    index = index.filter((d) => d.id !== id);
-    saveIndex();
+    removeDoc(current);
     current = null;
-    closeSheet();
+    closeSheets();
     location.hash = '#/';
+    scheduleSync();
+  });
+
+  // ---------- cloud sync (optional) ----------
+  // Local is the source the UI reads. When signed in, we merge by last-write-wins per file.
+  function touch(doc, { quiet = false } = {}) {
+    doc.u = Date.now();
+    if (doc.dirty !== 'new') doc.dirty = 'meta';
+    saveIndex();
+    if (!quiet) scheduleSync();
+  }
+
+  let syncTimer = null;
+  const scheduleSync = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 1500); };
+
+  let syncing = false;
+  let rerun = null;
+  let syncState = 'idle';            // idle | syncing | ok | offline
+
+  async function pull() {
+    const rows = await Sync.fetchMeta();
+    const seen = new Set();
+    for (const r of rows) {
+      seen.add(r.id);
+      const l = index.find((d) => d.id === r.id);
+      const ru = Date.parse(r.updated_at);
+      if (r.deleted_at) {
+        if (l) {                                       // deleted elsewhere: delete wins
+          try { localStorage.removeItem(DOC_KEY(l.id)); } catch { /* ignore */ }
+          index = index.filter((d) => d !== l);
+          if (current && current.id === l.id) { current = null; location.hash = '#/'; }
+        }
+        continue;
+      }
+      if (!l) {
+        index.push({
+          id: r.id, title: r.title, snippet: r.snippet || '', words: r.words || 0,
+          added: Date.parse(r.created_at), pos: r.pos || 0, bm: r.bm || undefined, u: ru,
+        });
+        continue;
+      }
+      if (l.del) continue;                              // our delete is pending, will be pushed
+      if (ru > (l.u || 0)) {                            // remote is newer: adopt its state
+        l.title = r.title; l.pos = r.pos || 0; l.u = ru; l.dirty = undefined;
+        if (r.bm) l.bm = r.bm; else delete l.bm;
+        if (current && current.id === l.id) {
+          $('bar-title').textContent = l.title;
+          markBookmark();
+        }
+      }
+    }
+    // local files the cloud has never seen (added while signed out / offline)
+    index = index.filter((l) => {
+      if (seen.has(l.id)) return true;
+      if (l.del) return false;
+      l.dirty = 'new';
+      return true;
+    });
+    saveIndex();
+  }
+
+  async function pushDirty() {
+    for (const d of index.slice()) {
+      if (!d.dirty) continue;
+      const snapshot = d.u;
+      if (d.del) {
+        await Sync.pushDelete(d);
+        index = index.filter((x) => x !== d);
+        continue;
+      }
+      if (d.dirty === 'new') {
+        const text = getText(d.id);
+        if (text == null) { d.dirty = undefined; continue; }
+        await Sync.pushNew(d, text);
+      } else {
+        await Sync.pushMeta(d);
+      }
+      if (d.u === snapshot) d.dirty = undefined;
+    }
+    saveIndex();
+  }
+
+  async function syncNow({ pull: doPull = false } = {}) {
+    if (!Sync.enabled || !Sync.signedIn()) return;
+    if (syncing) { rerun = rerun || { pull: false }; rerun.pull = rerun.pull || doPull; return; }
+    syncing = true;
+    setSyncState('syncing');
+    try {
+      if (doPull) await pull();
+      await pushDirty();
+      setSyncState('ok');
+      if (!$('library').hidden) renderLibrary();
+    } catch {
+      setSyncState('offline');
+    } finally {
+      syncing = false;
+      if (rerun) { const r = rerun; rerun = null; syncNow(r); }
+    }
+  }
+
+  function setSyncState(s) {
+    syncState = s;
+    const b = $('sync-btn');
+    b.hidden = !Sync.enabled;
+    b.classList.toggle('err', s === 'offline');
+    b.textContent = !Sync.signedIn() ? 'Local only'
+      : s === 'syncing' ? 'Syncing…'
+      : s === 'offline' ? 'Offline'
+      : 'Synced';
+  }
+
+  function renderAccount() {
+    const inn = Sync.signedIn();
+    $('signin-form').hidden = inn;
+    $('signed-in').hidden = !inn;
+    $('acc-who').textContent = inn ? 'Signed in as ' + Sync.email() : '';
+    setMsg('');
+  }
+  function setMsg(text, ok) {
+    const m = $('acc-msg');
+    m.hidden = !text; m.textContent = text || ''; m.classList.toggle('ok', !!ok);
+  }
+
+  $('sync-btn').addEventListener('click', () => { renderAccount(); openSheet('account-sheet'); });
+
+  $('signin-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('signin-btn');
+    btn.disabled = true; setMsg('Signing in…', true);
+    try {
+      await Sync.signIn($('acc-email').value.trim(), $('acc-pass').value);
+      $('acc-pass').value = '';
+      closeSheets();
+      setSyncState('idle');
+      await syncNow({ pull: true });
+      if (!$('library').hidden) renderLibrary();
+    } catch (err) {
+      setMsg(err && err.message ? err.message : 'Could not sign in.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('sync-now').addEventListener('click', async () => {
+    setMsg('Syncing…', true);
+    await syncNow({ pull: true });
+    setMsg(syncState === 'ok' ? 'Up to date.' : 'Couldn’t reach the server.', syncState === 'ok');
+  });
+  $('signout-btn').addEventListener('click', async () => {
+    await Sync.signOut();
+    setSyncState('idle');
+    closeSheets();
+  });
+
+  Sync.onAuth(() => { setSyncState('idle'); });
+
+  // ---------- add / paste UI ----------
+  const fileInput = $('file-input');
+  const pick = () => { closeSheets(); fileInput.click(); };
+  $('add-btn').addEventListener('click', () => openSheet('add-sheet'));
+  $('add-upload').addEventListener('click', pick);
+  $('add-paste').addEventListener('click', () => { closeSheets(); location.hash = '#/new'; });
+  $('empty-upload').addEventListener('click', pick);
+  $('empty-paste').addEventListener('click', () => { location.hash = '#/new'; });
+  fileInput.addEventListener('change', async () => {
+    await addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  const pasteText = $('paste-text');
+  const syncSave = () => { $('paste-save').disabled = !pasteText.value.trim(); };
+  pasteText.addEventListener('input', syncSave);
+  $('paste-cancel').addEventListener('click', () => {
+    if (history.length > 1) history.back(); else location.hash = '#/';
+  });
+  $('paste-save').addEventListener('click', () => {
+    const doc = addDoc(pasteText.value, { name: $('paste-name').value });
+    if (!doc) return;
+    scheduleSync();
+    history.replaceState(null, '', '#/d/' + doc.id);   // Back from the reader returns to the library
+    route();
+  });
+  $('paste-clip').addEventListener('click', async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t) { pasteText.value = t; syncSave(); } else toast('Clipboard is empty');
+    } catch {
+      toast('Long-press the box and choose Paste');
+      pasteText.focus();
+    }
+  });
+
+  // desktop convenience: drop files anywhere on the library
+  addEventListener('dragover', (e) => { if (!$('library').hidden) e.preventDefault(); });
+  addEventListener('drop', (e) => {
+    if ($('library').hidden) return;
+    e.preventDefault();
+    addFiles(e.dataTransfer.files);
   });
 
   // ---------- routing ----------
   function show(view) {
     $('library').hidden = view !== 'library';
     $('reader').hidden = view !== 'reader';
+    $('paste').hidden = view !== 'paste';
   }
 
   function route() {
@@ -303,33 +572,30 @@
     if (m) { openDoc(m[1]); return; }
     persistPos();
     current = null;
+    closeSheets();
     document.title = 'Readmd';
+    if (location.hash === '#/new') {
+      pasteText.value = ''; $('paste-name').value = ''; syncSave();
+      show('paste');
+      scrollTo(0, 0);
+      pasteText.focus();
+      return;
+    }
     renderLibrary();
     show('library');
     scrollTo(0, 0);
   }
   addEventListener('hashchange', route);
 
-  // ---------- wiring ----------
-  const fileInput = $('file-input');
-  const pick = () => fileInput.click();
-  $('add-btn').addEventListener('click', pick);
-  $('add-btn-empty').addEventListener('click', pick);
-  fileInput.addEventListener('change', async () => {
-    await addFiles(fileInput.files);
-    fileInput.value = '';
-  });
-
-  // desktop convenience: drop files anywhere on the library
-  addEventListener('dragover', (e) => { if (!current) e.preventDefault(); });
-  addEventListener('drop', (e) => {
-    if (current) return;
-    e.preventDefault();
-    addFiles(e.dataTransfer.files);
-  });
-
+  // ---------- boot ----------
   applyPrefs();
   route();
+  setSyncState('idle');
+
+  Sync.init().then(() => {
+    setSyncState('idle');
+    syncNow({ pull: true });
+  }).catch(() => setSyncState('offline'));
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
