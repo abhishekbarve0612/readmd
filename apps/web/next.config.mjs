@@ -14,4 +14,7 @@ export default {
   turbopack: { root },
   allowedDevOrigins: ["127.0.0.1", "192.168.*.*", "10.*.*.*", "172.16.*.*"],
   poweredByHeader: false,
+  experimental: {
+    agentUpgrade: "security",
+  },
 };
