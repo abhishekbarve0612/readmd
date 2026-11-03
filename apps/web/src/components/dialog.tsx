@@ -4,8 +4,10 @@ export function Dialog({
   title,
   onClose,
   children,
+  className,
 }: {
   title: string;
+  className?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -30,7 +32,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={"dialog" + (className ? " " + className : "")}
       aria-labelledby="dialog-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

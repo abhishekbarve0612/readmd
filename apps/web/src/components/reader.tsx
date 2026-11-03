@@ -25,6 +25,12 @@ import { SyncControls } from "./sync-controls";
 import { openAppRepository, syncNow } from "../lib/cloud";
 import { remapState } from "../lib/sync-store";
 import { readerOnly } from "../lib/app-mode";
+import {
+  CommentCount,
+  CommentsDialog,
+  commentable,
+  useParagraphComments,
+} from "./comments";
 type Prefs = {
   size: number;
   font: string;
@@ -69,6 +75,8 @@ export function Reader() {
     restoring = useRef(false),
     prefsLoaded = useRef(false);
   const chapter = book?.chapters.find((c) => c.id === chapterId) || null;
+  const comments = useParagraphComments(id, book ? chapter : null, article);
+  const [openBlock, setOpenBlock] = useState<string | null>(null);
   useEffect(() => {
     let stopped = false;
     (async () => {
@@ -514,7 +522,20 @@ export function Reader() {
                   blockId: bid,
                   offset: 0,
                 });
+              return;
             }
+            // Tapping a paragraph opens its comments, unless the reader is selecting text or using a control.
+            const el = (e.target as HTMLElement).closest<HTMLElement>(
+              "p[data-block-id], blockquote[data-block-id]",
+            );
+            if (
+              comments.available &&
+              el &&
+              !a &&
+              !(e.target as HTMLElement).closest("button") &&
+              (window.getSelection()?.isCollapsed ?? true)
+            )
+              setOpenBlock(el.dataset.blockId!);
           }}
         >
           {chapter.blocks[0].type !== "heading" ? (
@@ -525,6 +546,14 @@ export function Reader() {
               key={block.id}
               block={block}
               marked={state.bookmark?.blockId === block.id}
+              extra={
+                comments.available && commentable(block) ? (
+                  <CommentCount
+                    count={comments.counts.get(block.id) || 0}
+                    onOpen={() => setOpenBlock(block.id)}
+                  />
+                ) : undefined
+              }
             />
           ))}
         </article>
@@ -707,6 +736,52 @@ export function Reader() {
               ))}
             </div>
           </div>
+          {comments.cast ? (
+            <div className="settings-group">
+              <label>AI readers</label>
+              <div className="segmented">
+                {[
+                  ["On", true],
+                  ["Paused", false],
+                ].map(([label, enabled]) => (
+                  <button
+                    key={String(label)}
+                    aria-pressed={comments.cast!.enabled === enabled}
+                    onClick={() =>
+                      comments
+                        .setOptions({ enabled: enabled as boolean })
+                        .catch((e) => setError(e.message))
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {comments.cast.enabled ? (
+                <div className="segmented">
+                  {(["sparse", "normal"] as const).map((density) => (
+                    <button
+                      key={density}
+                      aria-pressed={comments.cast!.density === density}
+                      onClick={() =>
+                        comments
+                          .setOptions({ density })
+                          .catch((e) => setError(e.message))
+                      }
+                    >
+                      {density === "sparse"
+                        ? "Fewer comments"
+                        : "More comments"}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <p className="muted">
+                AI readers send nearby passages and comments to Google Gemini.
+                Your own comments work either way.
+              </p>
+            </div>
+          ) : null}
           {state.bookmark ? (
             <button
               className="button full"
@@ -724,6 +799,14 @@ export function Reader() {
             </button>
           ) : null}
         </Dialog>
+      ) : null}
+      {openBlock && chapter.blocks.some((b) => b.id === openBlock) ? (
+        <CommentsDialog
+          key={openBlock}
+          block={chapter.blocks.find((b) => b.id === openBlock)!}
+          state={comments}
+          onClose={() => setOpenBlock(null)}
+        />
       ) : null}
       {panel === "edit" && !readerOnly() ? (
         <Dialog title="Edit chapter structure" onClose={() => setPanel(null)}>

@@ -37,9 +37,12 @@ function nodes(content: ContentNode[]): ReactNode {
 export function ContentBlock({
   block,
   marked,
+  extra,
 }: {
   block: Block;
   marked: boolean;
+  /** Rendered at the end of a paragraph or quote, e.g. its comment count. */
+  extra?: ReactNode;
 }) {
   const props = {
     "data-block-id": block.id,
@@ -47,6 +50,20 @@ export function ContentBlock({
     className: marked ? "bookmarked" : undefined,
   };
   const children = nodes(block.content);
+  if (extra && (block.type === "paragraph" || block.type === "quote")) {
+    const cls = [props.className, "has-comments"].filter(Boolean).join(" ");
+    return block.type === "quote" ? (
+      <blockquote {...props} className={cls}>
+        {children}
+        {extra}
+      </blockquote>
+    ) : (
+      <p {...props} className={cls}>
+        {children}
+        {extra}
+      </p>
+    );
+  }
   switch (block.type) {
     case "heading": {
       const Tag = `h${block.level || 2}` as

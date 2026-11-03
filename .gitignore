@@ -16,3 +16,5 @@ apps/web/public/sample.readmd.zip
 apps/web/public/samples/
 apps/web/public/offline-assets.json
 apps/web/public/sw.js
+
+supabase/functions/.env

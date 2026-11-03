@@ -109,4 +109,6 @@ To enable the same reader-only mode on another host, set `NEXT_PUBLIC_READMD_MOD
 
 The shipped sample bundle is generated from `docs/sample-book.md`. If the sample text changes, regenerate it locally with `services/converter/.venv/bin/python -m readmd_converter convert docs/sample-book.md --output /tmp/readmd-sample`, copy the resulting `.readmd.zip` to `docs/sample-book.readmd.zip`, and commit both files. Normal builds only copy this small distributable asset.
 
+For AI reader comments, run `supabase/004_readmd_ai_readers.sql` and add the server keys described in [AI reader comments setup](ai-readers-setup.md).
+
 See [Vercel monorepo configuration](https://vercel.com/docs/monorepos/monorepo-faq) for the root-directory source option.
